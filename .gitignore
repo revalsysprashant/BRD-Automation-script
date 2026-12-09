@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+auth/state.json
+downloads/
+artifacts/
+test-results/
+playwright-report/
+blob-report/
+*.log
+.DS_Store
+Thumbs.db
