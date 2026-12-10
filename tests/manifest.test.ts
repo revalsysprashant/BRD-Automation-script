@@ -91,11 +91,29 @@ describe('Manifest', () => {
       path.join(dir, 'manifest.json'),
       path.join(dir, 'manifest.csv'),
     );
-    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', true)).toBe(true);
-    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false)).toBe(false);
+    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', true, dir)).toBe(true);
+    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false, dir)).toBe(false);
 
     m.upsert(sample({ localPath: file, result: 'downloaded' }));
-    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false)).toBe(true);
+    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false, dir)).toBe(true);
+  });
+
+  it('does not skip when recorded file is under a different output folder', () => {
+    const oldDir = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-old-'));
+    const newDir = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-new-'));
+    tempDirs.push(oldDir, newDir);
+    const oldFile = path.join(oldDir, 'Acme', 'Portal', 'BRD-1_Spec.pdf');
+    fs.mkdirSync(path.dirname(oldFile), { recursive: true });
+    fs.writeFileSync(oldFile, 'data');
+
+    const m = new Manifest(
+      path.join(newDir, 'manifest.json'),
+      path.join(newDir, 'manifest.csv'),
+    );
+    m.upsert(sample({ localPath: oldFile, result: 'downloaded' }));
+
+    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false, newDir)).toBe(false);
+    expect(m.shouldSkip('Acme', 'Portal', 'BRD-1', false, oldDir)).toBe(true);
   });
 
   it('summarizes by client and result', () => {

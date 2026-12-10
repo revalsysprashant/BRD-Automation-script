@@ -35,14 +35,14 @@ export async function maximizePage(page: Page): Promise<void> {
  * Ensure document can scroll and bring the results table into view.
  */
 export async function ensureListVisible(page: Page): Promise<void> {
-  await page.evaluate(() => {
+  await page.evaluate(`(() => {
     const html = document.documentElement;
     const body = document.body;
     html.style.setProperty('overflow', 'auto', 'important');
     body.style.setProperty('overflow', 'auto', 'important');
     html.style.setProperty('height', 'auto', 'important');
     body.style.setProperty('height', 'auto', 'important');
-  });
+  })()`);
 
   const table = page.locator('table.emoc-pending-table, table').first();
   if (await table.count()) {

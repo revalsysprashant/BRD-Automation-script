@@ -65,28 +65,44 @@ export class Manifest {
   }
 
   /**
-   * True if a prior successful download exists (downloaded|skipped with path),
-   * or the local file is already present and non-empty.
+   * True only when the file is already present for THIS run's output folder.
+   * A previous download under a different path must not skip the new folder.
    */
   shouldSkip(
     client: string,
     project: string,
     brdId: string,
     localPathExists: boolean,
+    outputDir?: string,
   ): boolean {
     if (localPathExists) return true;
     const existing = this.get(client, project, brdId);
     if (!existing) return false;
-    if (existing.result === 'downloaded' || existing.result === 'skipped') {
-      if (existing.localPath && fs.existsSync(existing.localPath)) {
-        try {
-          return fs.statSync(existing.localPath).size > 0;
-        } catch {
-          return false;
-        }
+    if (existing.result !== 'downloaded' && existing.result !== 'skipped') {
+      return false;
+    }
+    if (!existing.localPath) return false;
+
+    // Different output folder → re-download; do not honor old paths.
+    if (outputDir) {
+      const root = path.resolve(outputDir);
+      const recorded = path.resolve(existing.localPath);
+      const rootPrefix = root.toLowerCase() + path.sep;
+      const recordedLower = recorded.toLowerCase();
+      if (
+        recordedLower !== root.toLowerCase() &&
+        !recordedLower.startsWith(rootPrefix)
+      ) {
+        return false;
       }
     }
-    return false;
+
+    if (!fs.existsSync(existing.localPath)) return false;
+    try {
+      return fs.statSync(existing.localPath).size > 0;
+    } catch {
+      return false;
+    }
   }
 
   upsert(entry: ManifestEntry): void {

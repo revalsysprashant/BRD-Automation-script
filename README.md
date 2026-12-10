@@ -47,10 +47,10 @@ The download runner **reuses** that session. If it expires, the run fails with:
 ## Download
 
 ```bash
-# Full run (all clients / projects, Approved only)
+# Full run — auto ALL clients × ALL projects, Status=Approved
 # Prompts: native folder dialog for local storage root
-# Per row: Click Here → Generate PDF → save → next
-# Date filters are skipped unless you pass --from-date / --to-date
+# Saves: <folder>\<Client>\<Project>\<BRD_ID>_<BRD_Name>.pdf
+# Per row: BRD ID → Generate PDF → save → next page
 npm run download
 
 # Dry-run — list planned downloads, no files written

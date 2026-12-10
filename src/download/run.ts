@@ -60,10 +60,21 @@ async function main(): Promise<void> {
     (config as { statusFilter: string }).statusFilter = 'Approved';
   }
 
+  const clientScope = config.clientAllowlist.length
+    ? config.clientAllowlist.join(', ')
+    : 'ALL clients (auto)';
+  const projectScope = config.projectAllowlist.length
+    ? config.projectAllowlist.join(', ')
+    : 'ALL projects per client (auto)';
+
   console.log(`\nStatus filter: ${config.statusFilter} (automatic, not asked)`);
-  console.log(`Saving PDFs under: ${config.outputDir}\\<Client>\\<Project>\\`);
+  console.log(`Clients:  ${clientScope}`);
+  console.log(`Projects: ${projectScope}`);
   console.log(
-    'Flow: list → Status=Approved → Click Here → Generate PDF → save → next row\n',
+    `Folders:  ${config.outputDir}\\<ClientName>\\<ProjectName>\\<BRD_ID>_<BRD_Name>.pdf`,
+  );
+  console.log(
+    'Flow: discover Client → Project → clear User → Status=Approved → Search → BRD ID → Generate PDF\n',
   );
 
   const service = new DownloadService(rootLogger.child({ script: 'download' }));

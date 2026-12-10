@@ -14,6 +14,16 @@ export interface BrdRow {
   row: Locator;
 }
 
+/** Thrown when Generate PDF is not on the detail page — caller should skip, not retry. */
+export class PdfButtonMissingError extends Error {
+  readonly skip = true;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'PdfButtonMissingError';
+  }
+}
+
 /**
  * View RDLC page: filters, custom dropdowns, results table, pagination.
  */
@@ -151,35 +161,24 @@ export class ViewRdlcPage {
   }
 
   /**
-   * Wait for Project dropdown options to reload after Client change.
-   * Uses network idle on likely project APIs and/or option list mutation.
+   * Brief wait for Project list to reload after Client change.
+   * Keep this short — a 20s API wait was the main discovery bottleneck.
    */
   private async waitForProjectRefresh(): Promise<void> {
-    const responsePromise = this.page
-      .waitForResponse(
+    await Promise.race([
+      this.page.waitForResponse(
         (res) =>
           res.ok() &&
-          /project/i.test(res.url()) &&
+          /project|GetData|client/i.test(res.url()) &&
           ['GET', 'POST'].includes(res.request().method()),
-        { timeout: 20_000 },
-      )
-      .catch(() => null);
+        { timeout: 4_000 },
+      ),
+      this.page.waitForLoadState('networkidle', { timeout: 4_000 }),
+    ]).catch(() => undefined);
 
-    await responsePromise;
-
-    // Project ng-select should remain visible/interactable after Client change.
     await expect(this.filterTrigger('Project')).toBeVisible({
-      timeout: 15_000,
+      timeout: 5_000,
     });
-    // Placeholder often resets to "Select Project" while options reload.
-    await this.page
-      .locator('body')
-      .evaluate(
-        () =>
-          new Promise<void>((r) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => r()));
-          }),
-      );
   }
 
   async readAllProjects(): Promise<string[]> {
@@ -195,9 +194,8 @@ export class ViewRdlcPage {
   async selectStatus(status: string): Promise<void> {
     this.logger.info({ status }, 'Selecting Status');
     await this.statusDropdown.selectByText(status);
-    // Let any auto-search from status change finish before we click Search.
     await this.page
-      .waitForLoadState('networkidle', { timeout: 10_000 })
+      .waitForLoadState('networkidle', { timeout: 3_000 })
       .catch(() => undefined);
   }
 
@@ -249,10 +247,9 @@ export class ViewRdlcPage {
   async searchAndWaitForResults(): Promise<'rows' | 'empty'> {
     await this.assertNotRedirectedToLogin();
 
-    // Drain in-flight list calls from prior filter changes so we don't
-    // resolve on a stale GetDatabySearch before the Search click.
+    // Short drain so we don't latch onto a stale GetDatabySearch.
     await this.page
-      .waitForLoadState('networkidle', { timeout: 10_000 })
+      .waitForLoadState('networkidle', { timeout: 3_000 })
       .catch(() => undefined);
 
     await Promise.all([
@@ -414,9 +411,7 @@ export class ViewRdlcPage {
 
   /**
    * Open BRD modify page → Generate PDF → download → return to list.
-   *
-   * Note: RDLC Status "Click Here" opens a workflow modal (brd-workflow-popup),
-   * which does NOT have Generate PDF. The modify page is opened via BRD ID.
+   * If Generate PDF is missing, throws PdfButtonMissingError quickly (no long wait).
    */
   async triggerDownload(row: BrdRow, _trigger: DownloadTrigger): Promise<Download> {
     const listUrl = this.page.url();
@@ -424,34 +419,36 @@ export class ViewRdlcPage {
 
     const popupPromise = this.page
       .context()
-      .waitForEvent('page', { timeout: 8_000 })
+      .waitForEvent('page', { timeout: 3_000 })
       .catch(() => null);
 
-    await this.openModifyPage(row);
+    await this.openModifyPageViaBrdId(row);
 
     const popup = await popupPromise;
     const detail = popup ?? this.page;
 
     try {
-      await detail.waitForLoadState('domcontentloaded');
-      // If Click Here left a workflow modal, dismiss and open via BRD ID instead.
+      await detail.waitForLoadState('domcontentloaded').catch(() => undefined);
       await this.dismissBlockingModalsOn(detail);
-      if (!(await this.generatePdfButton(detail).isVisible().catch(() => false))) {
-        if (!/modify/i.test(detail.url())) {
-          await this.dismissBlockingModals();
-          await this.openModifyPageViaBrdId(row);
-        }
+
+      const pdfBtn = this.generatePdfButton(detail);
+      const visible = await pdfBtn
+        .waitFor({ state: 'visible', timeout: 8_000 })
+        .then(() => true)
+        .catch(() => false);
+
+      if (!visible) {
+        throw new PdfButtonMissingError(
+          `Generate PDF button not found for BRD ${row.brdId} — skipping`,
+        );
       }
 
-      await expect(this.generatePdfButton(detail)).toBeVisible({
-        timeout: 45_000,
-      });
-      await this.generatePdfButton(detail).scrollIntoViewIfNeeded();
+      await pdfBtn.scrollIntoViewIfNeeded().catch(() => undefined);
 
       const downloadPromise = detail.waitForEvent('download', {
-        timeout: 90_000,
+        timeout: 60_000,
       });
-      await this.generatePdfButton(detail).click();
+      await pdfBtn.click();
       return await downloadPromise;
     } finally {
       await this.returnToList(detail, popup, listUrl);
@@ -469,10 +466,6 @@ export class ViewRdlcPage {
       .first();
   }
 
-  private async openModifyPage(row: BrdRow): Promise<void> {
-    await this.openModifyPageViaBrdId(row);
-  }
-
   private async openModifyPageViaBrdId(row: BrdRow): Promise<void> {
     // Card root (td.pending-table-value-block) is clickable and opens modify.
     const idHit = row.row.locator('.cell.one').first();
@@ -483,10 +476,7 @@ export class ViewRdlcPage {
     }
 
     await this.page
-      .waitForURL(/CreateRDLC\/modify|\/modify/i, { timeout: 30_000 })
-      .catch(() => undefined);
-    await this.generatePdfButton(this.page)
-      .waitFor({ state: 'visible', timeout: 30_000 })
+      .waitForURL(/CreateRDLC\/modify|\/modify/i, { timeout: 12_000 })
       .catch(() => undefined);
   }
 
@@ -520,14 +510,14 @@ export class ViewRdlcPage {
 
     // Force-remove leftover modal backdrop if still blocking.
     await detail
-      .evaluate(() => {
+      .evaluate(`(() => {
         document
           .querySelectorAll('ngb-modal-window, .modal-backdrop')
           .forEach((el) => el.remove());
         document.body.classList.remove('modal-open');
         document.body.style.removeProperty('overflow');
         document.body.style.removeProperty('padding-right');
-      })
+      })()`)
       .catch(() => undefined);
   }
 

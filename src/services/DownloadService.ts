@@ -4,7 +4,11 @@ import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { chromium } from '@playwright/test';
 import { config } from '../config.js';
 import { childLogger, type Logger } from '../logger.js';
-import { ViewRdlcPage, type BrdRow } from '../pages/ViewRdlcPage.js';
+import {
+  PdfButtonMissingError,
+  ViewRdlcPage,
+  type BrdRow,
+} from '../pages/ViewRdlcPage.js';
 import { isLoginUrl } from '../pages/LoginPage.js';
 import {
   extensionFromFilename,
@@ -67,8 +71,9 @@ export class DownloadService {
         await this.processPairsParallel(browser, pairs, options);
       }
     } finally {
-      await browser.close();
-      await this.manifest.save();
+      await browser.close().catch(() => undefined);
+      await this.manifest.save().catch(() => undefined);
+      // Summary reflects this run's manifest file (includes prior resumed items).
       this.printSummary();
     }
   }
@@ -102,10 +107,13 @@ export class DownloadService {
     try {
       await view.goto();
       let clients = await view.readAllClients();
-      clients = applyAllowlist(clients, config.clientAllowlist);
+      log.info({ clientCount: clients.length, clients }, 'All clients discovered');
 
+      clients = applyAllowlist(clients, config.clientAllowlist);
       if (config.clientAllowlist.length) {
         log.info({ clients }, 'CLIENT_ALLOWLIST / --client applied');
+      } else {
+        log.info({ clientCount: clients.length }, 'Auto mode: processing ALL clients');
       }
 
       const pairs: ClientProjectPair[] = [];
@@ -128,6 +136,11 @@ export class DownloadService {
             },
             'PROJECT_ALLOWLIST matched nothing — check the exact project name',
           );
+        } else if (!config.projectAllowlist.length) {
+          log.info(
+            { client, projectCount: projects.length },
+            'Auto mode: processing ALL projects for client',
+          );
         }
 
         if (!projects.length) {
@@ -140,6 +153,10 @@ export class DownloadService {
         }
       }
 
+      log.info(
+        { pairCount: pairs.length, pairs: pairs.slice(0, 20) },
+        'Discovery pairs ready (Client × Project)',
+      );
       return pairs;
     } finally {
       await context.tracing.stop().catch(() => undefined);
@@ -307,20 +324,24 @@ export class DownloadService {
       extension: '.bin',
     });
 
-    // Prefer skip if any existing file with same brd base exists in folder.
+    // Skip only if a file for this BRD already exists under the CURRENT output folder.
+    // Prior downloads in a different path must not block a new destination.
     const destDir = path.dirname(provisional.absolutePath);
     const existingMatch = findExistingBrdFile(destDir, row.brdId);
+    const provisionalExists = fileExistsNonEmpty(provisional.absolutePath);
+    const manifestSkip = this.manifest.shouldSkip(
+      pair.client,
+      pair.project,
+      row.brdId,
+      provisionalExists,
+      config.outputDir,
+    );
 
-    if (
-      existingMatch ||
-      this.manifest.shouldSkip(
-        pair.client,
-        pair.project,
-        row.brdId,
-        fileExistsNonEmpty(provisional.absolutePath),
-      )
-    ) {
-      const localPath = existingMatch ?? provisional.absolutePath;
+    if (existingMatch || manifestSkip) {
+      const localPath =
+        existingMatch ??
+        this.manifest.get(pair.client, pair.project, row.brdId)?.localPath ??
+        provisional.absolutePath;
       const entry: ManifestEntry = {
         client: pair.client,
         project: pair.project,
@@ -344,7 +365,7 @@ export class DownloadService {
       this.manifest.upsert(entry);
       log.info(
         { brdId: row.brdId, result: entry.result, localPath: entry.localPath },
-        options.dryRun ? 'Dry-run row' : 'Skipping existing BRD',
+        options.dryRun ? 'Dry-run row' : 'Skipping existing BRD (already in this folder)',
       );
       return;
     }
@@ -372,7 +393,10 @@ export class DownloadService {
       await withRetry(
         async (attempt) => {
           log.info({ brdId: row.brdId, attempt }, 'Downloading BRD');
-          const download = await view.triggerDownload(row, config.downloadTrigger);
+          const download = await view.triggerDownload(
+            row,
+            config.downloadTrigger,
+          );
           const suggested = download.suggestedFilename();
           const ext = extensionFromFilename(suggested);
           const dest = resolveDownloadPath({
@@ -387,7 +411,9 @@ export class DownloadService {
           await download.saveAs(dest.absolutePath);
 
           if (!fileExistsNonEmpty(dest.absolutePath)) {
-            throw new Error(`Saved file is missing or empty: ${dest.absolutePath}`);
+            throw new Error(
+              `Saved file is missing or empty: ${dest.absolutePath}`,
+            );
           }
 
           this.manifest.upsert({
@@ -409,6 +435,8 @@ export class DownloadService {
         {
           attempts: 3,
           initialDelayMs: 750,
+          // Missing PDF button = skip immediately, do not burn retries.
+          shouldRetry: (error) => !(error instanceof PdfButtonMissingError),
           onRetry: (error, attempt, delayMs) => {
             log.warn(
               {
@@ -424,7 +452,30 @@ export class DownloadService {
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      log.error({ brdId: row.brdId, err: message }, 'Download failed after retries');
+
+      if (error instanceof PdfButtonMissingError) {
+        log.warn(
+          { brdId: row.brdId, err: message },
+          'Generate PDF not found — skipped, moving to next BRD',
+        );
+        this.manifest.upsert({
+          client: pair.client,
+          project: pair.project,
+          brdId: row.brdId,
+          brdName: row.brdName,
+          status: row.status || config.statusFilter,
+          localPath: '',
+          downloadedAt: new Date().toISOString(),
+          result: 'skipped',
+          error: message,
+        });
+        return;
+      }
+
+      log.error(
+        { brdId: row.brdId, err: message },
+        'Download failed after retries',
+      );
       await this.captureFailureArtifacts(page, pair, row.brdId, message);
       this.manifest.upsert({
         client: pair.client,
