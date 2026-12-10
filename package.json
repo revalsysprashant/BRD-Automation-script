@@ -9,7 +9,12 @@
     "download": "tsx src/download/run.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "web:api": "tsx src/api/server.ts",
+    "web:dev": "node scripts/web-dev.mjs",
+    "web:ui": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:test": "npm --prefix web run test"
   },
   "engines": {
     "node": ">=20"

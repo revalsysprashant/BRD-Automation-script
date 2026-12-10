@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { platform } from 'node:os';
+import { randomBytes } from 'node:crypto';
 
 /**
  * Open a native folder-selection dialog and return the chosen path.
@@ -25,49 +27,106 @@ export async function pickFolderViaUi(
 function resolveInitialDir(initialDir?: string): string {
   if (initialDir) {
     const abs = path.resolve(initialDir);
-    if (fs.existsSync(abs)) return abs;
+    if (fs.existsSync(abs) && fs.statSync(abs).isDirectory()) return abs;
+    const parent = path.dirname(abs);
+    if (fs.existsSync(parent)) return parent;
   }
   const downloads = path.resolve('downloads');
   if (fs.existsSync(downloads)) return downloads;
   return process.cwd();
 }
 
+/**
+ * Prefer the modern WinForms folder dialog with a top-most owner so it
+ * appears above the browser. Fall back to Shell.Application BrowseForFolder.
+ */
 function pickFolderWindows(
   title: string,
   initialDir: string,
 ): Promise<string | null> {
-  // FolderBrowserDialog — visible native Windows UI
+  const scriptPath = path.join(
+    os.tmpdir(),
+    `brd-folder-pick-${randomBytes(8).toString('hex')}.ps1`,
+  );
+
   const script = `
+$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-$dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = @'
-${title.replace(/'/g, "''")}
-'@
-$dialog.SelectedPath = @'
-${initialDir.replace(/'/g, "''")}
-'@
-$dialog.ShowNewFolderButton = $true
-$dialog.RootFolder = [Environment+SpecialFolder]::MyComputer
-$ready = New-Object System.Windows.Forms.Form
-$ready.TopMost = $true
-$ready.Opacity = 0
-$ready.Show()
-$ready.Hide()
-$result = $dialog.ShowDialog($ready)
-$ready.Dispose()
-if ($result -eq [System.Windows.Forms.DialogResult]::OK) {
-  [Console]::Out.Write($dialog.SelectedPath)
+[System.Windows.Forms.Application]::EnableVisualStyles() | Out-Null
+
+$title = ${psLiteral(title)}
+$initial = ${psLiteral(initialDir)}
+$chosen = $null
+
+try {
+  $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+  $dialog.Description = $title
+  $dialog.SelectedPath = $initial
+  $dialog.ShowNewFolderButton = $true
+  $dialog.RootFolder = [Environment+SpecialFolder]::MyComputer
+
+  $owner = New-Object System.Windows.Forms.Form
+  $owner.Text = $title
+  $owner.TopMost = $true
+  $owner.ShowInTaskbar = $false
+  $owner.FormBorderStyle = 'FixedToolWindow'
+  $owner.StartPosition = 'CenterScreen'
+  $owner.Size = New-Object System.Drawing.Size(0, 0)
+  $owner.Opacity = 0
+  $owner.Show()
+  $owner.Activate()
+  $owner.TopMost = $true
+
+  $result = $dialog.ShowDialog($owner)
+  if ($result -eq [System.Windows.Forms.DialogResult]::OK -and $dialog.SelectedPath) {
+    $chosen = $dialog.SelectedPath
+  }
+  $owner.Close()
+  $owner.Dispose()
+  $dialog.Dispose()
+} catch {
+  # ignore — try COM fallback below
+}
+
+if (-not $chosen) {
+  try {
+    $shell = New-Object -ComObject Shell.Application
+    # 0x0041 = BIF_RETURNONLYFSDIRS + BIF_NEWDIALOGSTYLE
+    $folder = $shell.BrowseForFolder(0, $title, 0x41, $initial)
+    if ($null -ne $folder -and $null -ne $folder.Self -and $folder.Self.Path) {
+      $chosen = $folder.Self.Path
+    }
+  } catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+  }
+}
+
+if ($chosen) {
+  [Console]::Out.Write($chosen)
 }
 `;
+
+  fs.writeFileSync(scriptPath, script, 'utf8');
 
   return runCapture('powershell.exe', [
     '-NoProfile',
     '-STA',
     '-ExecutionPolicy',
     'Bypass',
-    '-Command',
-    script,
-  ]);
+    '-File',
+    scriptPath,
+  ]).finally(() => {
+    try {
+      fs.unlinkSync(scriptPath);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+function psLiteral(value: string): string {
+  // PowerShell single-quoted string; escape ' as ''
+  return `'${value.replace(/'/g, "''")}'`;
 }
 
 function pickFolderMac(
@@ -85,7 +144,6 @@ function pickFolderLinux(
   title: string,
   initialDir: string,
 ): Promise<string | null> {
-  // zenity if available
   return runCapture('zenity', [
     '--file-selection',
     '--directory',
@@ -102,10 +160,11 @@ function runCapture(
   command: string,
   args: string[],
 ): Promise<string | null> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       windowsHide: false,
       stdio: ['ignore', 'pipe', 'pipe'],
+      detached: false,
     });
 
     let stdout = '';
@@ -116,16 +175,17 @@ function runCapture(
     child.stderr.on('data', (chunk: Buffer) => {
       stderr += chunk.toString('utf8');
     });
-    child.on('error', () => resolve(null));
+    child.on('error', (err) => reject(err));
     child.on('close', (code) => {
-      const chosen = stdout.trim();
+      const chosen = stdout.trim().replace(/[\r\n]+$/g, '');
       if (code === 0 && chosen) {
-        resolve(chosen.replace(/\\+$/,'').replace(/\/+$/, '') || null);
+        resolve(chosen.replace(/[\\/]+$/, '') || null);
         return;
       }
-      if (stderr && process.env.LOG_LEVEL === 'debug') {
-        console.error(stderr.trim());
+      if (stderr.trim()) {
+        console.error('[folderPicker]', stderr.trim());
       }
+      // Cancel or empty selection
       resolve(null);
     });
   });

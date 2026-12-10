@@ -1,0 +1,69 @@
+.folder-tree {
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #faf8ff;
+  overflow-x: auto;
+}
+
+.folder-tree ul {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.folder-tree__root,
+.folder-tree__dir {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.folder-tree__file {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.folder-tree__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.35rem;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.folder-tree__dot--queued,
+.folder-tree__dot--planned {
+  background: var(--chip-planned-fg);
+}
+
+.folder-tree__dot--downloading {
+  background: var(--accent);
+}
+
+.folder-tree__dot--downloaded {
+  background: var(--chip-downloaded-fg);
+}
+
+.folder-tree__dot--skipped {
+  background: var(--chip-skipped-fg);
+}
+
+.folder-tree__dot--failed {
+  background: var(--chip-failed-fg);
+}
+
+.folder-empty {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: 1.25rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  text-align: center;
+  background: #faf8ff;
+}

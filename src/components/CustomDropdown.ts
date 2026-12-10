@@ -27,9 +27,9 @@ export class CustomDropdown {
   }
 
   private get optionLocator(): Locator {
-    return this.panel.locator(
-      '.ng-option:not(.ng-option-disabled):not(.ng-option-filtered)',
-    );
+    // Do not exclude .ng-option-filtered — with an empty search ng-select
+    // still marks rows that way on some builds, which hid every client.
+    return this.panel.locator('.ng-option:not(.ng-option-disabled)');
   }
 
   private get searchInput(): Locator {
@@ -69,26 +69,38 @@ export class CustomDropdown {
     await this.open();
     await this.clearSearchFast();
 
+    // Wait until real options appear (empty panel used to exit after 2 empty passes).
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      const texts = await this.optionLocator.allTextContents();
+      const labels = texts
+        .map(normalizeLabel)
+        .filter((label) => label && !isPlaceholder(label));
+      if (labels.length > 0) break;
+      await this.page.waitForTimeout(250);
+    }
+
     const seen = new Set<string>();
     let stable = 0;
     let lastSize = 0;
 
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 80; i++) {
       const texts = await this.optionLocator.allTextContents();
       for (const raw of texts) {
         const label = normalizeLabel(raw);
         if (label && !isPlaceholder(label)) seen.add(label);
       }
 
-      if (seen.size === lastSize) {
+      if (seen.size > 0 && seen.size === lastSize) {
         stable += 1;
-        if (stable >= 2) break;
+        if (stable >= 3) break;
       } else {
         stable = 0;
         lastSize = seen.size;
       }
 
       await this.scrollPanelDown();
+      await this.page.waitForTimeout(80);
     }
 
     this.logger?.info(
@@ -96,6 +108,13 @@ export class CustomDropdown {
       'CustomDropdown.readAllOptions complete',
     );
     await this.close();
+
+    if (seen.size === 0) {
+      throw new Error(
+        'No dropdown options found. Open View RDLC manually to confirm the Client list loads, then try Find clients again.',
+      );
+    }
+
     return [...seen];
   }
 

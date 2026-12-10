@@ -98,6 +98,15 @@ artifacts/
   <Client>__<Project>__<BRD_ID>__<timestamp>.error.txt
 ```
 
+## Web UI
+
+Vite + React screen in [`web/`](web/). **Re-login** runs the same Playwright flow as `npm run login` (API bridge on port 8787), then opens the RDLC list and saves `auth/state.json`. See [`web/UI_ASSUMPTIONS.md`](web/UI_ASSUMPTIONS.md).
+
+```bash
+npm run web:dev    # API + UI together
+npm run web:test
+```
+
 ## Scripts
 
 | Command | Purpose |
@@ -106,6 +115,9 @@ artifacts/
 | `npm run download` | Discover, filter, download Approved BRDs |
 | `npm test` | Unit tests (sanitize, retry, manifest) |
 | `npm run typecheck` | TypeScript check |
+| `npm run web:dev` | UI + API (Re-login = Playwright login) |
+| `npm run web:api` | API only (`:8787`) |
+| `npm run web:test` | UI component tests |
 
 ## Architecture
 

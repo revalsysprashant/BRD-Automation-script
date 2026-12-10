@@ -1,0 +1,66 @@
+.live-log {
+  min-height: 220px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--log-bg);
+  color: var(--log-text);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.live-log__empty {
+  color: color-mix(in srgb, var(--log-text) 65%, transparent);
+}
+
+.live-log__line {
+  display: grid;
+  grid-template-columns: 3.2rem 4.2rem 1fr;
+  gap: 0.65rem;
+  padding: 0.2rem 0;
+  align-items: start;
+}
+
+.live-log__time {
+  color: color-mix(in srgb, var(--log-text) 70%, transparent);
+}
+
+.live-log__level {
+  font-weight: 600;
+}
+
+.live-log__level--INFO {
+  color: #9db7ff;
+}
+
+.live-log__level--OK {
+  color: #7ddea8;
+}
+
+.live-log__level--WARN {
+  color: #ffc56e;
+}
+
+.live-log__level--ERROR {
+  color: #ff8f8f;
+}
+
+.live-log__msg {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 560px) {
+  .live-log__line {
+    grid-template-columns: 3rem 1fr;
+  }
+
+  .live-log__level {
+    grid-column: 2;
+  }
+
+  .live-log__msg {
+    grid-column: 1 / -1;
+  }
+}

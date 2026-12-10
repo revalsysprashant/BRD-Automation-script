@@ -1,0 +1,48 @@
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 28px;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-chip__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-chip--queued {
+  background: var(--chip-queued-bg);
+  color: var(--chip-queued-fg);
+}
+
+.status-chip--planned {
+  background: var(--chip-planned-bg);
+  color: var(--chip-planned-fg);
+}
+
+.status-chip--downloading {
+  background: var(--chip-downloading-bg);
+  color: var(--chip-downloading-fg);
+}
+
+.status-chip--downloaded {
+  background: var(--chip-downloaded-bg);
+  color: var(--chip-downloaded-fg);
+}
+
+.status-chip--skipped {
+  background: var(--chip-skipped-bg);
+  color: var(--chip-skipped-fg);
+}
+
+.status-chip--failed {
+  background: var(--chip-failed-bg);
+  color: var(--chip-failed-fg);
+}

@@ -23,13 +23,24 @@ import {
 import { ensureDir, fileExistsNonEmpty, stampForFilename } from '../utils/fs.js';
 import { Manifest, type ManifestEntry } from './Manifest.js';
 
-export interface RunOptions {
-  dryRun: boolean;
-}
-
 export interface ClientProjectPair {
   client: string;
   project: string;
+}
+
+export type DownloadProgressEvent = {
+  level: 'INFO' | 'OK' | 'WARN' | 'ERROR';
+  message: string;
+  brdId?: string;
+  status?: 'downloading' | 'downloaded' | 'skipped' | 'failed' | 'planned';
+  error?: string;
+};
+
+export interface RunOptions {
+  dryRun: boolean;
+  /** When provided, skip Client/Project rediscovery and use these pairs. */
+  pairs?: ClientProjectPair[];
+  onProgress?: (event: DownloadProgressEvent) => void;
 }
 
 export class DownloadService {
@@ -44,6 +55,13 @@ export class DownloadService {
     );
   }
 
+  private emit(
+    options: RunOptions,
+    event: DownloadProgressEvent,
+  ): void {
+    options.onProgress?.(event);
+  }
+
   async run(options: RunOptions): Promise<void> {
     await this.manifest.load();
     await ensureDir(config.outputDir);
@@ -51,13 +69,33 @@ export class DownloadService {
 
     this.assertAuthStatePresent();
 
+    this.emit(options, {
+      level: 'INFO',
+      message: `Launching browser (${config.headless ? 'headless' : 'headed'})…`,
+    });
+
     const browser = await chromium.launch({
       headless: config.headless,
       args: config.headless ? [] : ['--start-maximized'],
     });
     try {
-      const pairs = await this.discoverPairs(browser);
+      const pairs =
+        options.pairs?.length
+          ? options.pairs
+          : await this.discoverPairs(browser);
       this.logger.info({ pairCount: pairs.length }, 'Discovery complete');
+      this.emit(options, {
+        level: 'INFO',
+        message: `Ready: ${pairs.length} client/project pair(s)`,
+      });
+
+      if (!pairs.length) {
+        this.emit(options, {
+          level: 'WARN',
+          message: 'No client/project pairs to process',
+        });
+        return;
+      }
 
       if (config.concurrency <= 1) {
         const context = await this.newAuthedContext(browser);
@@ -176,6 +214,10 @@ export class DownloadService {
 
     for (const pair of pairs) {
       try {
+        this.emit(options, {
+          level: 'INFO',
+          message: `Processing ${pair.client} / ${pair.project}`,
+        });
         await this.processPair(page, view, pair, options);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -183,6 +225,10 @@ export class DownloadService {
           { client: pair.client, project: pair.project, err: message },
           'Client/project failed — continuing with next pair',
         );
+        this.emit(options, {
+          level: 'ERROR',
+          message: `${pair.client} / ${pair.project}: ${message}`,
+        });
         await this.captureFailureArtifacts(
           page,
           pair,
@@ -280,12 +326,20 @@ export class DownloadService {
       await view.setDateRange(config.fromDate || undefined, config.toDate || undefined);
     }
 
+    this.emit(options, {
+      level: 'INFO',
+      message: `Searching Approved BRDs for ${pair.client} / ${pair.project}…`,
+    });
     const resultState = await view.searchAndWaitForResults();
     if (resultState === 'empty') {
       log.info(
         { status: config.statusFilter },
         'Zero Approved BRDs — skipping cleanly',
       );
+      this.emit(options, {
+        level: 'WARN',
+        message: `No Approved BRDs for ${pair.client} / ${pair.project}`,
+      });
       return;
     }
 
@@ -367,6 +421,15 @@ export class DownloadService {
         { brdId: row.brdId, result: entry.result, localPath: entry.localPath },
         options.dryRun ? 'Dry-run row' : 'Skipping existing BRD (already in this folder)',
       );
+      this.emit(options, {
+        level: 'INFO',
+        message:
+          entry.result === 'planned'
+            ? `Would download ${row.brdId}`
+            : `Skipped ${row.brdId} (already in folder)`,
+        brdId: row.brdId,
+        status: entry.result === 'planned' ? 'planned' : 'skipped',
+      });
       return;
     }
 
@@ -386,6 +449,12 @@ export class DownloadService {
         { brdId: row.brdId, path: provisional.relativePath },
         'Dry-run: would download',
       );
+      this.emit(options, {
+        level: 'INFO',
+        message: `Would download ${row.brdId}`,
+        brdId: row.brdId,
+        status: 'planned',
+      });
       return;
     }
 
@@ -393,6 +462,12 @@ export class DownloadService {
       await withRetry(
         async (attempt) => {
           log.info({ brdId: row.brdId, attempt }, 'Downloading BRD');
+          this.emit(options, {
+            level: 'INFO',
+            message: `Downloading ${row.brdId}${attempt > 1 ? ` (try ${attempt})` : ''}`,
+            brdId: row.brdId,
+            status: 'downloading',
+          });
           const download = await view.triggerDownload(
             row,
             config.downloadTrigger,
@@ -431,6 +506,12 @@ export class DownloadService {
             { brdId: row.brdId, path: dest.absolutePath, suggested },
             'Download saved',
           );
+          this.emit(options, {
+            level: 'OK',
+            message: `Saved ${row.brdId}`,
+            brdId: row.brdId,
+            status: 'downloaded',
+          });
         },
         {
           attempts: 3,
@@ -469,6 +550,13 @@ export class DownloadService {
           result: 'skipped',
           error: message,
         });
+        this.emit(options, {
+          level: 'WARN',
+          message: `No PDF button — skipped ${row.brdId}`,
+          brdId: row.brdId,
+          status: 'skipped',
+          error: message,
+        });
         return;
       }
 
@@ -486,6 +574,13 @@ export class DownloadService {
         localPath: '',
         downloadedAt: new Date().toISOString(),
         result: 'failed',
+        error: message,
+      });
+      this.emit(options, {
+        level: 'ERROR',
+        message: `Failed ${row.brdId}: ${message}`,
+        brdId: row.brdId,
+        status: 'failed',
         error: message,
       });
     }

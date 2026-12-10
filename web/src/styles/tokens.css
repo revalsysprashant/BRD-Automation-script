@@ -1,0 +1,37 @@
+:root {
+  --sidebar: #241c52;
+  --sidebar-text: #ece8f8;
+  --sidebar-muted: #b7b0d8;
+  --primary: #4b3fa8;
+  --primary-hover: #3f3491;
+  --page-bg: #f4f1fb;
+  --card: #ffffff;
+  --border: #ddd6f3;
+  --text: #1f1b3a;
+  --muted: #5b5778;
+  --accent: #f59e3b;
+  --focus: #4b3fa8;
+  --danger: #8f1a1a;
+  --log-bg: #1b1640;
+  --log-text: #e8e4f8;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --control-height: 44px;
+  --font: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --shadow: 0 1px 2px rgba(31, 27, 58, 0.06), 0 8px 24px rgba(36, 28, 82, 0.06);
+
+  --chip-queued-bg: #ece8f8;
+  --chip-queued-fg: #4a4670;
+  --chip-planned-bg: #e3e9fb;
+  --chip-planned-fg: #2f3f78;
+  --chip-downloading-bg: #ffe9cc;
+  --chip-downloading-fg: #7a3f00;
+  --chip-downloaded-bg: #dcf2e4;
+  --chip-downloaded-fg: #17603a;
+  --chip-skipped-bg: #e3e9fb;
+  --chip-skipped-fg: #2f3f78;
+  --chip-failed-bg: #fde2e2;
+  --chip-failed-fg: #8f1a1a;
+}
