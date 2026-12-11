@@ -290,20 +290,28 @@ export function BrdDownloaderPage({ service }: BrdDownloaderPageProps) {
                     />
                   ),
                 },
+                {
+                  id: 'ai-docs',
+                  label: 'AI workspace documents',
+                  panel: (
+                    <AiDocumentsPanel
+                      items={state.aiDocs}
+                      totalCount={state.aiDocsTotal}
+                      page={state.aiDocsPage}
+                      totalPages={state.aiDocsTotalPages}
+                      pageSize={10}
+                      loading={state.aiDocsLoading}
+                      error={state.aiDocsError}
+                      onRefresh={() =>
+                        void state.refreshAiDocuments(state.aiDocsPage)
+                      }
+                      onPageChange={state.setAiDocsPage}
+                    />
+                  ),
+                },
               ]}
             />
           </section>
-
-          <AiDocumentsPanel
-            items={state.aiDocs}
-            totalCount={state.aiDocsTotal}
-            page={state.aiDocsPage}
-            totalPages={state.aiDocsTotalPages}
-            loading={state.aiDocsLoading}
-            error={state.aiDocsError}
-            onRefresh={() => void state.refreshAiDocuments(state.aiDocsPage)}
-            onPageChange={state.setAiDocsPage}
-          />
         </div>
       </div>
     </div>

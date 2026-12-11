@@ -156,25 +156,28 @@ export class MockBrdService implements BrdService {
 
   async listAiDocuments(
     page = 1,
-    pageSize = 20,
+    pageSize = 10,
   ): Promise<AiDocumentsPage> {
+    const all = Array.from({ length: 28 }, (_, i) => ({
+      id: `doc-mock-${i + 1}`,
+      title: `Mock_BRD_Document_${String(i + 1).padStart(2, '0')}.pdf`,
+      createdOn: new Date(Date.now() - i * 60_000).toISOString(),
+      status: i % 5 === 0 ? 'Indexing' : 'Ready',
+      usedForSqlGeneration: false,
+      recordId: null,
+      externalId: null,
+      metadata: null,
+    }))
+    const totalCount = all.length
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+    const safePage = Math.min(Math.max(1, page), totalPages)
+    const start = (safePage - 1) * pageSize
     return {
-      items: [
-        {
-          id: 'doc-mock-1',
-          title: 'Mock_BRD_Document.pdf',
-          createdOn: new Date().toISOString(),
-          status: 'Indexing',
-          usedForSqlGeneration: false,
-          recordId: null,
-          externalId: null,
-          metadata: null,
-        },
-      ],
-      totalCount: 1,
-      page,
+      items: all.slice(start, start + pageSize),
+      totalCount,
+      page: safePage,
       pageSize,
-      totalPages: 1,
+      totalPages,
     }
   }
 

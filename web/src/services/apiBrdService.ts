@@ -117,7 +117,7 @@ export class ApiBrdService implements BrdService {
 
   async listAiDocuments(
     page = 1,
-    pageSize = 20,
+    pageSize = 10,
   ): Promise<AiDocumentsPage> {
     const qs = new URLSearchParams({
       page: String(page),

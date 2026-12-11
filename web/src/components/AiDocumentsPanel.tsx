@@ -6,6 +6,7 @@ type AiDocumentsPanelProps = {
   totalCount: number
   page: number
   totalPages: number
+  pageSize?: number
   loading: boolean
   error: string | null
   onRefresh: () => void
@@ -28,27 +29,43 @@ function statusClass(status: string): string {
   return 'ai-doc-status--other'
 }
 
+function pageWindow(current: number, total: number): number[] {
+  const maxButtons = 5
+  if (total <= maxButtons) {
+    return Array.from({ length: total }, (_, i) => i + 1)
+  }
+  let start = Math.max(1, current - 2)
+  let end = start + maxButtons - 1
+  if (end > total) {
+    end = total
+    start = Math.max(1, end - maxButtons + 1)
+  }
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i)
+}
+
 export function AiDocumentsPanel({
   items,
   totalCount,
   page,
   totalPages,
+  pageSize = 10,
   loading,
   error,
   onRefresh,
   onPageChange,
 }: AiDocumentsPanelProps) {
+  const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1
+  const to = Math.min(page * pageSize, totalCount)
+  const pages = pageWindow(page, totalPages)
+
   return (
-    <section className="card ai-docs" aria-labelledby="ai-docs-heading">
+    <div className="ai-docs">
       <div className="ai-docs__head">
-        <div>
-          <h2 id="ai-docs-heading">AI workspace documents</h2>
-          <p className="ai-docs__meta">
-            {totalCount > 0
-              ? `${totalCount} document${totalCount === 1 ? '' : 's'} in workspace`
-              : 'Uploaded BRDs appear here with indexing status'}
-          </p>
-        </div>
+        <p className="ai-docs__meta">
+          {totalCount > 0
+            ? `Showing ${from}–${to} of ${totalCount} document${totalCount === 1 ? '' : 's'}`
+            : 'Uploaded BRDs appear here with indexing status'}
+        </p>
         <button
           type="button"
           className="btn btn--secondary btn--compact"
@@ -104,29 +121,60 @@ export function AiDocumentsPanel({
         </div>
       )}
 
-      {totalPages > 1 ? (
-        <div className="ai-docs__pager">
+      {totalCount > 0 ? (
+        <div className="ai-docs__pager" aria-label="Documents pagination">
           <button
             type="button"
-            className="text-btn"
+            className="btn btn--secondary btn--compact"
+            disabled={loading || page <= 1}
+            onClick={() => onPageChange(1)}
+          >
+            First
+          </button>
+          <button
+            type="button"
+            className="btn btn--secondary btn--compact"
             disabled={loading || page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
             Previous
           </button>
-          <span>
-            Page {page} of {totalPages}
-          </span>
+          <div className="ai-docs__page-nums">
+            {pages.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={
+                  n === page
+                    ? 'ai-docs__page-btn ai-docs__page-btn--active'
+                    : 'ai-docs__page-btn'
+                }
+                disabled={loading}
+                aria-current={n === page ? 'page' : undefined}
+                onClick={() => onPageChange(n)}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            className="text-btn"
+            className="btn btn--secondary btn--compact"
             disabled={loading || page >= totalPages}
             onClick={() => onPageChange(page + 1)}
           >
             Next
           </button>
+          <button
+            type="button"
+            className="btn btn--secondary btn--compact"
+            disabled={loading || page >= totalPages}
+            onClick={() => onPageChange(totalPages)}
+          >
+            Last
+          </button>
         </div>
       ) : null}
-    </section>
+    </div>
   )
 }

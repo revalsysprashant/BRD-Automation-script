@@ -88,11 +88,20 @@ export async function fetchAiDocuments(opts?: {
   }
 
   const data = (await res.json()) as Partial<AiDocumentsPage>;
+  const items = Array.isArray(data.items) ? (data.items as AiDocument[]) : [];
+  const totalCount = Number(data.totalCount ?? items.length);
+  const resolvedPageSize = Number(data.pageSize ?? pageSize) || pageSize;
+  const totalPages = Math.max(
+    1,
+    Number(data.totalPages) ||
+      Math.ceil(totalCount / resolvedPageSize) ||
+      1,
+  );
   return {
-    items: Array.isArray(data.items) ? (data.items as AiDocument[]) : [],
-    totalCount: Number(data.totalCount ?? 0),
+    items,
+    totalCount,
     page: Number(data.page ?? page),
-    pageSize: Number(data.pageSize ?? pageSize),
-    totalPages: Number(data.totalPages ?? 1),
+    pageSize: resolvedPageSize,
+    totalPages,
   };
 }

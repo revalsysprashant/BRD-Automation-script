@@ -54,25 +54,35 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
   const [aiDocsLoading, setAiDocsLoading] = useState(false)
   const [aiDocsError, setAiDocsError] = useState<string | null>(null)
 
-  const refreshAiDocuments = useCallback(async (page = 1) => {
-    setAiDocsLoading(true)
-    setAiDocsError(null)
-    try {
-      const data = await service.listAiDocuments(page, 20)
-      setAiDocs(data.items)
-      setAiDocsTotal(data.totalCount)
-      setAiDocsPage(data.page)
-      setAiDocsTotalPages(Math.max(1, data.totalPages))
-    } catch (error) {
-      setAiDocsError(
-        error instanceof Error
-          ? error.message
-          : 'Failed to load AI documents',
-      )
-    } finally {
-      setAiDocsLoading(false)
-    }
-  }, [service])
+  const aiDocsPageSize = 10
+
+  const refreshAiDocuments = useCallback(
+    async (page = 1) => {
+      setAiDocsLoading(true)
+      setAiDocsError(null)
+      try {
+        const data = await service.listAiDocuments(page, aiDocsPageSize)
+        const totalPages = Math.max(
+          1,
+          data.totalPages ||
+            Math.ceil((data.totalCount || 0) / (data.pageSize || aiDocsPageSize)),
+        )
+        setAiDocs(data.items)
+        setAiDocsTotal(data.totalCount)
+        setAiDocsPage(data.page)
+        setAiDocsTotalPages(totalPages)
+      } catch (error) {
+        setAiDocsError(
+          error instanceof Error
+            ? error.message
+            : 'Failed to load AI documents',
+        )
+      } finally {
+        setAiDocsLoading(false)
+      }
+    },
+    [service],
+  )
 
   useEffect(() => {
     let cancelled = false

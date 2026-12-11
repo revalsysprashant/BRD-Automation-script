@@ -96,7 +96,7 @@ export const config: AppConfig = {
   brdUploadCookie: (process.env.BRD_UPLOAD_COOKIE ?? '').trim(),
   brdUploadConcurrency: Math.max(1, envInt('BRD_UPLOAD_CONCURRENCY', 3)),
   brdDocumentsUrl: (process.env.BRD_DOCUMENTS_URL ?? '').trim(),
-  brdDocumentsPageSize: Math.max(1, envInt('BRD_DOCUMENTS_PAGE_SIZE', 20)),
+  brdDocumentsPageSize: Math.max(1, envInt('BRD_DOCUMENTS_PAGE_SIZE', 10)),
 };
 
 /** Upload runs only when enabled and a bearer token is configured. */
