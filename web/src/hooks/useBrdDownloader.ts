@@ -33,6 +33,7 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
   const [selectedProjects, setSelectedProjects] = useState<string[]>([])
   const [outputDir, setOutputDir] = useState('./downloads')
   const [pickingFolder, setPickingFolder] = useState(false)
+  const [statusFilter, setStatusFilter] = useState('Approved')
   const [skipExisting, setSkipExisting] = useState(true)
   const [retryFailed, setRetryFailed] = useState(true)
   const [phase, setPhase] = useState<RunPhase>('idle')
@@ -111,13 +112,13 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
       case 'dry':
         return 'Dry run in progress'
       case 'running':
-        return 'Downloading Approved BRDs'
+        return `Downloading ${statusFilter} BRDs`
       case 'done':
         return 'Run finished'
       default:
         return 'Ready to download'
     }
-  }, [phase])
+  }, [phase, statusFilter])
 
   const findClients = async () => {
     if (loadingClients || phase === 'running' || phase === 'dry') return
@@ -267,6 +268,7 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
         skipExisting,
         retries: retryFailed ? 3 : 1,
         outputDir: outputDir.trim(),
+        status: statusFilter,
       })) {
         if (isRunEvent(item)) {
           setEvents((prev) => [...prev, item])
@@ -438,6 +440,8 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
     setOutputDir,
     pickingFolder,
     pickFolder,
+    statusFilter,
+    setStatusFilter,
     skipExisting,
     setSkipExisting,
     retryFailed,

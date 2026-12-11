@@ -34,6 +34,8 @@ export type StartRunOptions = {
   skipExisting: boolean
   retries: number
   outputDir: string
+  /** RevalERP Status filter (Approved, Pending, …). */
+  status?: string
 }
 
 export type SessionStatus = {

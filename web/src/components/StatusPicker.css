@@ -1,0 +1,72 @@
+.status-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.status-picker__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #faf8ff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.status-picker__toggle:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+.status-picker__toggle:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.status-picker__chevron {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.status-picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #faf8ff;
+}
+
+.status-picker__option {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.4rem 0.55rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-picker__option:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 8%, white);
+}
+
+.status-picker__option--selected {
+  background: color-mix(in srgb, var(--primary) 14%, white);
+  font-weight: 700;
+  color: var(--primary);
+}

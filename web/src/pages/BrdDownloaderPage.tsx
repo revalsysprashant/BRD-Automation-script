@@ -4,6 +4,7 @@ import { IconRefresh, IconStop } from '../components/icons'
 import { LiveLog } from '../components/LiveLog'
 import { ProjectPicker } from '../components/ProjectPicker'
 import { RunQueueTable } from '../components/RunQueueTable'
+import { StatusPicker } from '../components/StatusPicker'
 import { StatTiles } from '../components/StatTiles'
 import { TabPanel } from '../components/TabPanel'
 import { useBrdDownloader } from '../hooks/useBrdDownloader'
@@ -23,9 +24,10 @@ export function BrdDownloaderPage({ service }: BrdDownloaderPageProps) {
     <div className="brd-page">
       <header className="brd-page__header">
         <div>
-          <h1>Download approved BRDs</h1>
+          <h1>Download BRDs</h1>
           <p className="brd-page__subtitle">
-            Choose clients, review the Approved queue, then dry-run or download.
+            Choose clients, status, and projects, review the queue, then dry-run
+            or download.
           </p>
         </div>
         <div className="brd-page__session">
@@ -116,10 +118,14 @@ export function BrdDownloaderPage({ service }: BrdDownloaderPageProps) {
           </div>
 
           <div className="field">
-            <label className="field__label" htmlFor="status-locked">
+            <span className="field__label" id="status-label">
               Status
-            </label>
-            <input id="status-locked" className="input" value="Approved" readOnly />
+            </span>
+            <StatusPicker
+              value={state.statusFilter}
+              disabled={busy}
+              onChange={state.setStatusFilter}
+            />
           </div>
 
           <div className="field">
@@ -257,8 +263,8 @@ export function BrdDownloaderPage({ service }: BrdDownloaderPageProps) {
                       rows={state.rows}
                       emptyMessage={
                         state.selectedClients.length === 0
-                          ? 'Select one or more clients to build the Approved BRD queue.'
-                          : 'No Approved BRDs for the selected clients.'
+                          ? `Select one or more clients to build the ${state.statusFilter} BRD queue.`
+                          : `No ${state.statusFilter} BRDs for the selected clients.`
                       }
                     />
                   ),

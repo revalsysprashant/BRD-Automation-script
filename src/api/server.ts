@@ -232,6 +232,7 @@ const server = http.createServer((req, res) => {
           projects?: string[];
           dryRun?: boolean;
           outputDir?: string;
+          status?: string;
         };
         res.writeHead(200, {
           'Content-Type': 'application/x-ndjson; charset=utf-8',
@@ -250,6 +251,7 @@ const server = http.createServer((req, res) => {
             projects: body.projects ?? [],
             dryRun: Boolean(body.dryRun),
             outputDir: body.outputDir ?? '',
+            status: body.status,
           },
           writeEvent,
         );

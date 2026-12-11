@@ -141,6 +141,7 @@ export class ApiBrdService implements BrdService {
           outputDir: opts.outputDir,
           skipExisting: opts.skipExisting,
           retries: opts.retries,
+          status: opts.status,
         }),
         signal: controller.signal,
       })

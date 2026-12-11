@@ -11,6 +11,8 @@ export type UiDownloadOptions = {
   projects: string[];
   dryRun: boolean;
   outputDir: string;
+  /** RevalERP Status filter; defaults to Approved. */
+  status?: string;
 };
 
 export type UiDownloadEvent = {
@@ -85,8 +87,8 @@ export async function runDownloadJob(
   (config as { projectAllowlist: string[] }).projectAllowlist = [
     ...new Set(pairs.map((p) => p.project)),
   ];
-  (config as { statusFilter: string }).statusFilter =
-    config.statusFilter || 'Approved';
+  const status = (opts.status ?? '').trim() || 'Approved';
+  (config as { statusFilter: string }).statusFilter = status;
   // UI download must be headed — headless often hangs on ng-select.
   (config as { headless: boolean }).headless = false;
 
@@ -94,8 +96,8 @@ export async function runDownloadJob(
     t: Date.now(),
     level: 'INFO',
     message: opts.dryRun
-      ? `Dry run: ${pairs.length} pair(s) → ${config.outputDir}`
-      : `Download starting: ${pairs.length} pair(s) → ${config.outputDir}`,
+      ? `Dry run: ${pairs.length} pair(s), status=${status} → ${config.outputDir}`
+      : `Download starting: ${pairs.length} pair(s), status=${status} → ${config.outputDir}`,
   });
 
   for (const pair of pairs) {
