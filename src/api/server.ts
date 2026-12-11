@@ -10,6 +10,7 @@ import {
 } from '../discovery/discoverCatalog.js';
 import { pickFolderViaUi } from '../utils/folderPicker.js';
 import { runDownloadJob } from './runDownloadJob.js';
+import { fetchAiDocuments } from '../services/aiWorkspace.js';
 
 const log = rootLogger.child({ script: 'web-api' });
 const PORT = Number(process.env.WEB_API_PORT ?? 8787);
@@ -43,6 +44,7 @@ function notFound(res: http.ServerResponse, pathname: string, method: string): v
       'POST /api/projects/discover',
       'POST /api/pick-folder',
       'POST /api/download/start',
+      'GET /api/ai/documents',
     ],
   });
 }
@@ -217,6 +219,31 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (method === 'GET' && pathname === '/api/ai/documents') {
+    void (async () => {
+      try {
+        const page = Number(url.searchParams.get('page') ?? '1');
+        const pageSize = Number(
+          url.searchParams.get('pageSize') ?? String(config.brdDocumentsPageSize),
+        );
+        const data = await fetchAiDocuments({ page, pageSize });
+        sendJson(res, 200, data);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log.error({ err: message }, 'AI documents list failed');
+        sendJson(res, 502, {
+          error: message,
+          items: [],
+          totalCount: 0,
+          page: 1,
+          pageSize: config.brdDocumentsPageSize,
+          totalPages: 0,
+        });
+      }
+    })();
+    return;
+  }
+
   if (method === 'POST' && pathname === '/api/download/start') {
     void (async () => {
       if (downloadInFlight) {
@@ -293,5 +320,6 @@ server.listen(PORT, () => {
   console.log('  POST /api/clients/discover');
   console.log('  POST /api/projects/discover');
   console.log('  POST /api/pick-folder');
-  console.log('  POST /api/download/start\n');
+  console.log('  POST /api/download/start');
+  console.log('  GET  /api/ai/documents\n');
 });

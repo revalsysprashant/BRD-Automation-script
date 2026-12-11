@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
+  AiDocument,
   BrdService,
   Client,
   Project,
@@ -46,6 +47,32 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
   const [loadingClients, setLoadingClients] = useState(false)
   const [loadingProjects, setLoadingProjects] = useState(false)
   const [discoverError, setDiscoverError] = useState<string | null>(null)
+  const [aiDocs, setAiDocs] = useState<AiDocument[]>([])
+  const [aiDocsTotal, setAiDocsTotal] = useState(0)
+  const [aiDocsPage, setAiDocsPage] = useState(1)
+  const [aiDocsTotalPages, setAiDocsTotalPages] = useState(1)
+  const [aiDocsLoading, setAiDocsLoading] = useState(false)
+  const [aiDocsError, setAiDocsError] = useState<string | null>(null)
+
+  const refreshAiDocuments = useCallback(async (page = 1) => {
+    setAiDocsLoading(true)
+    setAiDocsError(null)
+    try {
+      const data = await service.listAiDocuments(page, 20)
+      setAiDocs(data.items)
+      setAiDocsTotal(data.totalCount)
+      setAiDocsPage(data.page)
+      setAiDocsTotalPages(Math.max(1, data.totalPages))
+    } catch (error) {
+      setAiDocsError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to load AI documents',
+      )
+    } finally {
+      setAiDocsLoading(false)
+    }
+  }, [service])
 
   useEffect(() => {
     let cancelled = false
@@ -57,6 +84,20 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
       cancelled = true
     }
   }, [service])
+
+  useEffect(() => {
+    void refreshAiDocuments(1)
+  }, [refreshAiDocuments])
+
+  // Poll while downloads run or documents are still indexing.
+  useEffect(() => {
+    const indexing = aiDocs.some((d) => /index/i.test(d.status))
+    if (!indexing && phase !== 'running' && phase !== 'dry') return
+    const id = window.setInterval(() => {
+      void refreshAiDocuments(aiDocsPage)
+    }, 8_000)
+    return () => window.clearInterval(id)
+  }, [aiDocs, aiDocsPage, phase, refreshAiDocuments])
 
   const refreshQueue = useCallback(
     async (
@@ -313,6 +354,7 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
       }
     } finally {
       setPhase('done')
+      void refreshAiDocuments(1)
     }
   }
 
@@ -461,5 +503,16 @@ export function useBrdDownloader({ service }: UseBrdDownloaderArgs) {
     start,
     stop,
     resetRun,
+    aiDocs,
+    aiDocsTotal,
+    aiDocsPage,
+    aiDocsTotalPages,
+    aiDocsLoading,
+    aiDocsError,
+    refreshAiDocuments,
+    setAiDocsPage: (page: number) => {
+      setAiDocsPage(page)
+      void refreshAiDocuments(page)
+    },
   }
 }

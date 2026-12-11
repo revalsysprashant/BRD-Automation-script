@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { chromium } from '@playwright/test';
-import { config } from '../config.js';
+import { config, isBrdUploadConfigured } from '../config.js';
 import { childLogger, type Logger } from '../logger.js';
 import {
   PdfButtonMissingError,
@@ -22,6 +22,7 @@ import {
 } from '../utils/browser.js';
 import { ensureDir, fileExistsNonEmpty, stampForFilename } from '../utils/fs.js';
 import { Manifest, type ManifestEntry } from './Manifest.js';
+import { BrdUploadService } from './BrdUploadService.js';
 
 export interface ClientProjectPair {
   client: string;
@@ -46,6 +47,7 @@ export interface RunOptions {
 export class DownloadService {
   private readonly manifest: Manifest;
   private readonly logger: Logger;
+  private readonly uploader: BrdUploadService;
 
   constructor(logger?: Logger) {
     this.logger = logger ?? childLogger({ component: 'DownloadService' });
@@ -53,6 +55,7 @@ export class DownloadService {
       config.manifestJsonPath,
       config.manifestCsvPath,
     );
+    this.uploader = new BrdUploadService(this.logger.child({ phase: 'upload' }));
   }
 
   private emit(
@@ -73,6 +76,18 @@ export class DownloadService {
       level: 'INFO',
       message: `Launching browser (${config.headless ? 'headless' : 'headed'})…`,
     });
+    if (isBrdUploadConfigured()) {
+      this.emit(options, {
+        level: 'INFO',
+        message: `AI upload enabled → ${config.brdUploadUrl} (concurrency ${config.brdUploadConcurrency})`,
+      });
+    } else if (config.brdUploadEnabled) {
+      this.emit(options, {
+        level: 'WARN',
+        message:
+          'AI upload skipped — set BRD_UPLOAD_TOKEN in .env to enable parallel uploads',
+      });
+    }
 
     const browser = await chromium.launch({
       headless: config.headless,
@@ -110,6 +125,13 @@ export class DownloadService {
       }
     } finally {
       await browser.close().catch(() => undefined);
+      if (this.uploader.enabled) {
+        this.emit(options, {
+          level: 'INFO',
+          message: 'Waiting for parallel AI uploads to finish…',
+        });
+        await this.uploader.drain();
+      }
       await this.manifest.save().catch(() => undefined);
       // Summary reflects this run's manifest file (includes prior resumed items).
       this.printSummary();
@@ -512,6 +534,14 @@ export class DownloadService {
             brdId: row.brdId,
             status: 'downloaded',
           });
+          if (this.uploader.enabled) {
+            this.emit(options, {
+              level: 'INFO',
+              message: `Queued AI upload for ${row.brdId}`,
+              brdId: row.brdId,
+            });
+            this.uploader.enqueue(dest.absolutePath, row.brdId);
+          }
         },
         {
           attempts: 3,

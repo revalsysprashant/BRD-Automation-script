@@ -1,4 +1,5 @@
 import type {
+  AiDocumentsPage,
   Brd,
   BrdService,
   Client,
@@ -151,6 +152,30 @@ export class MockBrdService implements BrdService {
       }
     }
     return initialDir?.trim() || './downloads'
+  }
+
+  async listAiDocuments(
+    page = 1,
+    pageSize = 20,
+  ): Promise<AiDocumentsPage> {
+    return {
+      items: [
+        {
+          id: 'doc-mock-1',
+          title: 'Mock_BRD_Document.pdf',
+          createdOn: new Date().toISOString(),
+          status: 'Indexing',
+          usedForSqlGeneration: false,
+          recordId: null,
+          externalId: null,
+          metadata: null,
+        },
+      ],
+      totalCount: 1,
+      page,
+      pageSize,
+      totalPages: 1,
+    }
   }
 
   async stopRun(): Promise<void> {

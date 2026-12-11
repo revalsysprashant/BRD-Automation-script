@@ -1,4 +1,5 @@
 import type {
+  AiDocumentsPage,
   Brd,
   BrdService,
   Client,
@@ -112,6 +113,17 @@ export class ApiBrdService implements BrdService {
       },
     )
     return data.path ?? null
+  }
+
+  async listAiDocuments(
+    page = 1,
+    pageSize = 20,
+  ): Promise<AiDocumentsPage> {
+    const qs = new URLSearchParams({
+      page: String(page),
+      pageSize: String(pageSize),
+    })
+    return api<AiDocumentsPage>(`/api/ai/documents?${qs}`)
   }
 
   async stopRun(): Promise<void> {

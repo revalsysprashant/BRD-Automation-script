@@ -45,6 +45,14 @@ export interface AppConfig {
   toDate: string;
   downloadTrigger: DownloadTrigger;
   logLevel: string;
+  brdUploadEnabled: boolean;
+  brdUploadUrl: string;
+  brdUploadToken: string;
+  brdUploadCookie: string;
+  brdUploadConcurrency: number;
+  /** AI workspace documents list URL (defaults from upload URL). */
+  brdDocumentsUrl: string;
+  brdDocumentsPageSize: number;
 }
 
 function parseDownloadTrigger(raw: string | undefined): DownloadTrigger {
@@ -79,7 +87,26 @@ export const config: AppConfig = {
   toDate: '',
   downloadTrigger: parseDownloadTrigger(process.env.DOWNLOAD_TRIGGER),
   logLevel: process.env.LOG_LEVEL ?? 'info',
+  brdUploadEnabled: envBool('BRD_UPLOAD_ENABLED', true),
+  brdUploadUrl: (
+    process.env.BRD_UPLOAD_URL ??
+    'https://ai.revalsys.com/api/chat/brd-testing/upload'
+  ).trim(),
+  brdUploadToken: (process.env.BRD_UPLOAD_TOKEN ?? '').trim(),
+  brdUploadCookie: (process.env.BRD_UPLOAD_COOKIE ?? '').trim(),
+  brdUploadConcurrency: Math.max(1, envInt('BRD_UPLOAD_CONCURRENCY', 3)),
+  brdDocumentsUrl: (process.env.BRD_DOCUMENTS_URL ?? '').trim(),
+  brdDocumentsPageSize: Math.max(1, envInt('BRD_DOCUMENTS_PAGE_SIZE', 20)),
 };
+
+/** Upload runs only when enabled and a bearer token is configured. */
+export function isBrdUploadConfigured(): boolean {
+  return (
+    config.brdUploadEnabled &&
+    Boolean(config.brdUploadUrl) &&
+    Boolean(config.brdUploadToken)
+  );
+}
 
 export function assertConfigForLogin(): void {
   if (!config.baseUrl) {

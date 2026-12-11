@@ -1,3 +1,4 @@
+import { AiDocumentsPanel } from '../components/AiDocumentsPanel'
 import { ClientPicker } from '../components/ClientPicker'
 import { FolderTree } from '../components/FolderTree'
 import { IconRefresh, IconStop } from '../components/icons'
@@ -292,6 +293,17 @@ export function BrdDownloaderPage({ service }: BrdDownloaderPageProps) {
               ]}
             />
           </section>
+
+          <AiDocumentsPanel
+            items={state.aiDocs}
+            totalCount={state.aiDocsTotal}
+            page={state.aiDocsPage}
+            totalPages={state.aiDocsTotalPages}
+            loading={state.aiDocsLoading}
+            error={state.aiDocsError}
+            onRefresh={() => void state.refreshAiDocuments(state.aiDocsPage)}
+            onPageChange={state.setAiDocsPage}
+          />
         </div>
       </div>
     </div>

@@ -47,6 +47,25 @@ export type Project = {
   client: string
 }
 
+export type AiDocument = {
+  id: string
+  title: string
+  createdOn: string
+  status: string
+  usedForSqlGeneration: boolean
+  recordId: string | null
+  externalId: string | null
+  metadata: unknown
+}
+
+export type AiDocumentsPage = {
+  items: AiDocument[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
+}
+
 export interface BrdService {
   /** Cached/last-known clients (may be empty until discoverClients). */
   listClients(): Promise<Client[]>
@@ -64,6 +83,8 @@ export interface BrdService {
   reLogin(): Promise<SessionStatus>
   /** Native folder dialog; null if cancelled. */
   pickOutputDir(initialDir?: string): Promise<string | null>
+  /** AI workspace uploaded documents (indexing status). */
+  listAiDocuments(page?: number, pageSize?: number): Promise<AiDocumentsPage>
   startRun(
     opts: StartRunOptions,
   ): AsyncIterable<RowUpdate | RunEvent>
