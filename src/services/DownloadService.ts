@@ -24,7 +24,12 @@ import {
   fullWindowContextOptions,
   maximizePage,
 } from '../utils/browser.js';
-import { ensureDir, fileExistsNonEmpty, stampForFilename } from '../utils/fs.js';
+import {
+  ensureDir,
+  fileExistsNonEmpty,
+  stampForFilename,
+  writeTextFile,
+} from '../utils/fs.js';
 import { Manifest, type ManifestEntry } from './Manifest.js';
 import { BrdUploadService } from './BrdUploadService.js';
 
@@ -48,10 +53,19 @@ export interface RunOptions {
   onProgress?: (event: DownloadProgressEvent) => void;
 }
 
+type SkippedBrdRecord = {
+  brdId: string;
+  brdName: string;
+  client: string;
+  project: string;
+  reason: string;
+};
+
 export class DownloadService {
   private readonly manifest: Manifest;
   private readonly logger: Logger;
   private readonly uploader: BrdUploadService;
+  private readonly skippedThisRun: SkippedBrdRecord[] = [];
 
   constructor(logger?: Logger) {
     this.logger = logger ?? childLogger({ component: 'DownloadService' });
@@ -62,6 +76,59 @@ export class DownloadService {
     this.uploader = new BrdUploadService(this.logger.child({ phase: 'upload' }));
   }
 
+  private recordSkip(
+    pair: ClientProjectPair,
+    row: Pick<BrdRow, 'brdId' | 'brdName'>,
+    reason: string,
+  ): void {
+    this.skippedThisRun.push({
+      brdId: row.brdId,
+      brdName: row.brdName || row.brdId,
+      client: pair.client,
+      project: pair.project,
+      reason,
+    });
+  }
+
+  private async writeSkippedBrdsFile(
+    options: RunOptions,
+  ): Promise<string | null> {
+    if (!this.skippedThisRun.length) return null;
+    const stamp = stampForFilename();
+    const filePath = path.join(
+      config.outputDir,
+      `skipped_brds_${stamp}.txt`,
+    );
+    const headers = ['#', 'BRD Name', 'Client', 'Project', 'BRD ID', 'Reason'];
+    const rows = this.skippedThisRun.map((r, i) => [
+      String(i + 1),
+      r.brdName,
+      r.client,
+      r.project,
+      r.brdId,
+      r.reason,
+    ]);
+    const table = formatPlainTextTable(headers, rows);
+    const contents = [
+      'Skipped BRDs',
+      `Generated: ${new Date().toISOString()}`,
+      `Total skipped: ${this.skippedThisRun.length}`,
+      '',
+      table,
+      '',
+    ].join('\n');
+    await writeTextFile(filePath, contents);
+    this.logger.info(
+      { path: filePath, count: this.skippedThisRun.length },
+      'Skipped BRDs text file written',
+    );
+    this.emit(options, {
+      level: 'INFO',
+      message: `Wrote ${this.skippedThisRun.length} skipped BRD(s) → ${filePath}`,
+    });
+    return filePath;
+  }
+
   private emit(
     options: RunOptions,
     event: DownloadProgressEvent,
@@ -70,6 +137,7 @@ export class DownloadService {
   }
 
   async run(options: RunOptions): Promise<void> {
+    this.skippedThisRun.length = 0;
     await this.manifest.load();
     await ensureDir(config.outputDir);
     await ensureDir(config.artifactsDir);
@@ -137,6 +205,10 @@ export class DownloadService {
         await this.uploader.drain();
       }
       await this.manifest.save().catch(() => undefined);
+      await this.writeSkippedBrdsFile(options).catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.warn({ err: message }, 'Failed to write skipped BRDs file');
+      });
       // Summary reflects this run's manifest file (includes prior resumed items).
       this.printSummary();
     }
@@ -447,6 +519,9 @@ export class DownloadService {
         { brdId: row.brdId, result: entry.result, localPath: entry.localPath },
         options.dryRun ? 'Dry-run row' : 'Skipping existing BRD (already in this folder)',
       );
+      if (entry.result === 'skipped') {
+        this.recordSkip(pair, row, 'Already exists in folder / resume skip');
+      }
       this.emit(options, {
         level: 'INFO',
         message:
@@ -584,6 +659,7 @@ export class DownloadService {
           result: 'skipped',
           error: message,
         });
+        this.recordSkip(pair, row, 'Generate PDF button missing');
         this.emit(options, {
           level: 'WARN',
           message: `No PDF button — skipped ${row.brdId}`,
@@ -685,6 +761,32 @@ export class DownloadService {
     }
     console.log('======================================\n');
   }
+}
+
+/** Fixed-width ASCII table for skipped_brds_*.txt */
+function formatPlainTextTable(
+  headers: string[],
+  rows: string[][],
+): string {
+  const cols = headers.length;
+  const widths = headers.map((h, i) =>
+    Math.max(h.length, ...rows.map((r) => (r[i] ?? '').length)),
+  );
+
+  const pad = (cell: string, i: number) => (cell ?? '').padEnd(widths[i]!);
+  const rule = `+-${widths.map((w) => '-'.repeat(w)).join('-+-')}-+`;
+  const line = (cells: string[]) =>
+    `| ${cells.map((c, i) => pad(c, i)).join(' | ')} |`;
+
+  return [
+    rule,
+    line(headers),
+    rule,
+    ...rows.map((r) =>
+      line(Array.from({ length: cols }, (_, i) => r[i] ?? '')),
+    ),
+    rule,
+  ].join('\n');
 }
 
 function applyAllowlist(values: string[], allowlist: string[]): string[] {
