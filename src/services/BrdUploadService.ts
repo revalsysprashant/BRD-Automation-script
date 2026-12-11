@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { File } from 'node:buffer';
-import { config, isBrdUploadConfigured } from '../config.js';
+import {
+  config,
+  isBrdUploadConfigured,
+  resolveBrdUploadUrl,
+} from '../config.js';
 import { childLogger, type Logger } from '../logger.js';
 
 export type UploadResult = {
@@ -92,18 +96,20 @@ export class BrdUploadService {
       filename,
     );
 
+    const uploadUrl = resolveBrdUploadUrl();
+    const origin = new URL(uploadUrl).origin;
     const headers: Record<string, string> = {
       accept: '*/*',
       authorization: `Bearer ${config.brdUploadToken}`,
-      origin: new URL(config.brdUploadUrl).origin,
-      referer: `${new URL(config.brdUploadUrl).origin}/admin`,
+      origin,
+      referer: `${origin}/admin?tab=workspaces&workspaceId=${encodeURIComponent(config.workspaceId)}`,
     };
     if (config.brdUploadCookie) {
       headers.cookie = config.brdUploadCookie;
     }
 
     try {
-      const res = await fetch(config.brdUploadUrl, {
+      const res = await fetch(uploadUrl, {
         method: 'POST',
         headers,
         body: form,

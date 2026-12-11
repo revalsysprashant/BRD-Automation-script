@@ -1,4 +1,8 @@
-import { config, isBrdUploadConfigured } from '../config.js';
+import {
+  config,
+  isBrdUploadConfigured,
+  resolveBrdDocumentsUrl,
+} from '../config.js';
 
 export type AiDocument = {
   id: string;
@@ -20,14 +24,7 @@ export type AiDocumentsPage = {
 };
 
 function documentsBaseUrl(): string {
-  const explicit = config.brdDocumentsUrl.trim();
-  if (explicit) return explicit.replace(/\/$/, '');
-  // Derive from upload URL: .../brd-testing/upload → .../brd-testing/documents
-  const upload = config.brdUploadUrl.trim().replace(/\/$/, '');
-  if (upload.endsWith('/upload')) {
-    return `${upload.slice(0, -'/upload'.length)}/documents`;
-  }
-  return `${upload}/documents`;
+  return resolveBrdDocumentsUrl();
 }
 
 export function isAiDocumentsConfigured(): boolean {
@@ -46,7 +43,7 @@ export function aiAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     accept: '*/*',
     authorization: `Bearer ${config.brdUploadToken}`,
-    referer: `${origin}/admin?tab=workspaces`,
+    referer: `${origin}/admin?tab=workspaces&workspaceId=${encodeURIComponent(config.workspaceId)}`,
   };
   if (config.brdUploadCookie) {
     headers.cookie = config.brdUploadCookie;

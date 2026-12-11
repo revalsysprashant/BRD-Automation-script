@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { chromium } from '@playwright/test';
-import { config, isBrdUploadConfigured } from '../config.js';
+import {
+  config,
+  isBrdUploadConfigured,
+  resolveBrdUploadUrl,
+} from '../config.js';
 import { childLogger, type Logger } from '../logger.js';
 import {
   PdfButtonMissingError,
@@ -79,7 +83,7 @@ export class DownloadService {
     if (isBrdUploadConfigured()) {
       this.emit(options, {
         level: 'INFO',
-        message: `AI upload enabled → ${config.brdUploadUrl} (concurrency ${config.brdUploadConcurrency})`,
+        message: `AI upload enabled → ${resolveBrdUploadUrl()} (workspace=${config.workspaceId}, concurrency ${config.brdUploadConcurrency})`,
       });
     } else if (config.brdUploadEnabled) {
       this.emit(options, {

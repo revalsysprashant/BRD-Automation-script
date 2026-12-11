@@ -46,13 +46,17 @@ export interface AppConfig {
   downloadTrigger: DownloadTrigger;
   logLevel: string;
   brdUploadEnabled: boolean;
+  /** AI workspace id (e.g. brd-testing) — used in upload/documents paths. */
+  workspaceId: string;
+  /** Optional override. Empty = `{BRD_AI_BASE_URL}/{WorkspaceId}/upload`. */
   brdUploadUrl: string;
   brdUploadToken: string;
   brdUploadCookie: string;
   brdUploadConcurrency: number;
-  /** AI workspace documents list URL (defaults from upload URL). */
+  /** Optional override. Empty = `{BRD_AI_BASE_URL}/{WorkspaceId}/documents`. */
   brdDocumentsUrl: string;
   brdDocumentsPageSize: number;
+  brdAiBaseUrl: string;
 }
 
 function parseDownloadTrigger(raw: string | undefined): DownloadTrigger {
@@ -88,10 +92,19 @@ export const config: AppConfig = {
   downloadTrigger: parseDownloadTrigger(process.env.DOWNLOAD_TRIGGER),
   logLevel: process.env.LOG_LEVEL ?? 'info',
   brdUploadEnabled: envBool('BRD_UPLOAD_ENABLED', true),
-  brdUploadUrl: (
-    process.env.BRD_UPLOAD_URL ??
-    'https://ai.revalsys.com/api/chat/brd-testing/upload'
+  workspaceId: (
+    process.env.WorkspaceId ??
+    process.env.WORKSPACE_ID ??
+    process.env.BRD_WORKSPACE_ID ??
+    'brd-testing'
   ).trim(),
+  brdAiBaseUrl: (
+    process.env.BRD_AI_BASE_URL ??
+    'https://ai.revalsys.com/api/chat'
+  )
+    .trim()
+    .replace(/\/$/, ''),
+  brdUploadUrl: (process.env.BRD_UPLOAD_URL ?? '').trim(),
   brdUploadToken: (process.env.BRD_UPLOAD_TOKEN ?? '').trim(),
   brdUploadCookie: (process.env.BRD_UPLOAD_COOKIE ?? '').trim(),
   brdUploadConcurrency: Math.max(1, envInt('BRD_UPLOAD_CONCURRENCY', 3)),
@@ -99,11 +112,28 @@ export const config: AppConfig = {
   brdDocumentsPageSize: Math.max(1, envInt('BRD_DOCUMENTS_PAGE_SIZE', 10)),
 };
 
+export function workspaceApiBase(): string {
+  const id = config.workspaceId || 'brd-testing';
+  return `${config.brdAiBaseUrl}/${encodeURIComponent(id)}`;
+}
+
+/** Resolved upload endpoint (explicit BRD_UPLOAD_URL or built from WorkspaceId). */
+export function resolveBrdUploadUrl(): string {
+  if (config.brdUploadUrl) return config.brdUploadUrl.replace(/\/$/, '');
+  return `${workspaceApiBase()}/upload`;
+}
+
+/** Resolved documents endpoint (explicit BRD_DOCUMENTS_URL or built from WorkspaceId). */
+export function resolveBrdDocumentsUrl(): string {
+  if (config.brdDocumentsUrl) return config.brdDocumentsUrl.replace(/\/$/, '');
+  return `${workspaceApiBase()}/documents`;
+}
+
 /** Upload runs only when enabled and a bearer token is configured. */
 export function isBrdUploadConfigured(): boolean {
   return (
     config.brdUploadEnabled &&
-    Boolean(config.brdUploadUrl) &&
+    Boolean(resolveBrdUploadUrl()) &&
     Boolean(config.brdUploadToken)
   );
 }
